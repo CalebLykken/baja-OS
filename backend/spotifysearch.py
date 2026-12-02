@@ -31,6 +31,7 @@ KINDS = ("track", "album", "playlist")   # Soloist can't start an artist, so the
 LIMIT = 6                                # of each kind; development-mode apps get 10 at most
 MARKET = "US"                            # an app token has no account to take a country from
 ART_WIDTH = 64                           # the smallest cover that suits a row, to spare the data
+TILE_ART_WIDTH = 256                     # a grid tile (~210 px, decoded at 256): Spotify's 300 px cover
 TOKEN_MARGIN_S = 60                      # renew this long before it runs out
 
 
@@ -51,12 +52,15 @@ def _width(image):
     return width if isinstance(width, (int, float)) and not isinstance(width, bool) else 0
 
 
-def _art(images):
-    """The smallest cover at least ART_WIDTH wide, else the last one, or ''."""
+def _art(images, width=ART_WIDTH):
+    """The smallest cover at least `width` wide, else the widest there is
+    (the last one if none says), or ''. Albums come at 640, 300 and 64 px."""
     shown = [i for i in (images if isinstance(images, list) else []) if isinstance(i, dict) and i.get("url")]
-    big_enough = [i for i in shown if _width(i) >= ART_WIDTH]
+    big_enough = [i for i in shown if _width(i) >= width]
     if big_enough:
         return min(big_enough, key=_width)["url"]
+    if any(_width(i) for i in shown):
+        return max(shown, key=_width)["url"]
     return shown[-1]["url"] if shown else ""
 
 
@@ -66,9 +70,10 @@ def _artists(item):
     return ", ".join(n for n in names if isinstance(n, str))
 
 
-def entry(kind, item):
+def entry(kind, item, art_width=ART_WIDTH):
     """{uri, kind, title, subtitle, art} for a Web API item, or None if it
-    isn't a whole one (Spotify leaves nulls in its lists)."""
+    isn't a whole one (Spotify leaves nulls in its lists). `art_width` is
+    how wide the cover is drawn: a row's 64 px, or TILE_ART_WIDTH."""
     if not isinstance(item, dict):
         return None
     uri, name = item.get("uri"), item.get("name")
@@ -85,7 +90,7 @@ def entry(kind, item):
         owner = owner if isinstance(owner, str) else ""
         subtitle, images = f"Playlist, {owner}" if owner else "Playlist", item.get("images")
     return {"uri": uri, "kind": kind, "title": name,
-            "subtitle": subtitle, "art": _art(images)}
+            "subtitle": subtitle, "art": _art(images, art_width)}
 
 
 def parse_results(data):

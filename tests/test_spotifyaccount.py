@@ -338,6 +338,28 @@ class LibraryTest(AccountCase):
         self.assertEqual(spotifyaccount._read_section({"items": "many"}, "album", "album"), [])
         self.assertEqual(spotifyaccount._read_section(["items"], "track", "track"), [])
 
+    def test_album_and_playlist_tiles_get_a_cover_big_enough_for_a_tile(self):
+        covers = [{"url": "https://i/640", "width": 640}, {"url": "https://i/300", "width": 300},
+                  {"url": "https://i/64", "width": 64}]
+        albums = {"items": [{"album": {"uri": "spotify:album:a", "name": "LP", "images": covers}}]}
+        playlists = {"items": [{"uri": "spotify:playlist:p", "name": "Mix", "images": covers}]}
+        tracks = {"items": [{"track": {"uri": "spotify:track:t", "name": "Song",
+                                       "album": {"images": covers}}}]}
+        self.assertEqual(spotifyaccount._read_section(albums, "album", "album")[0]["art"], "https://i/300")
+        self.assertEqual(spotifyaccount._read_section(playlists, "playlist", None)[0]["art"], "https://i/300")
+        # Liked Songs are rows: the small cover is enough.
+        self.assertEqual(spotifyaccount._read_section(tracks, "track", "track")[0]["art"], "https://i/64")
+
+    def test_a_tile_with_only_small_covers_gets_the_biggest(self):
+        covers = [{"url": "https://i/64", "width": 64}, {"url": "https://i/160", "width": 160}]
+        albums = {"items": [{"album": {"uri": "spotify:album:a", "name": "LP", "images": covers}}]}
+        self.assertEqual(spotifyaccount._read_section(albums, "album", "album")[0]["art"], "https://i/160")
+
+    def test_a_playlist_cover_with_no_size_is_used_as_it_is(self):
+        playlists = {"items": [{"uri": "spotify:playlist:p", "name": "Mix",
+                                "images": [{"url": "https://i/mosaic", "width": None}]}]}
+        self.assertEqual(spotifyaccount._read_section(playlists, "playlist", None)[0]["art"], "https://i/mosaic")
+
     def test_an_odd_library_answer_says_so_and_keeps_the_last_copy(self):
         a = self.linked_account()
         self.answers["playlists"] = TypeError("odd shape")

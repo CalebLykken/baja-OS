@@ -175,6 +175,8 @@ Card {
             Layout.fillWidth: true
             Layout.topMargin: 14
             value: media.duration > 0 ? media.position / media.duration : 0
+            running: media.playing
+            rate: media.duration > 0 ? 1 / media.duration : 0
         }
         RowLayout {
             Layout.fillWidth: true

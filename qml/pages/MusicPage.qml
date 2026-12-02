@@ -346,6 +346,9 @@ Item {
                                 radius: 5
                                 value: seekArea.dragging ? seekArea.dragValue
                                                          : (media.duration > 0 ? media.position / media.duration : 0)
+                                // Glides between the once-a-second ticks; a drag holds it to the finger.
+                                running: media.playing && !seekArea.dragging
+                                rate: media.duration > 0 ? 1 / media.duration : 0
                             }
                             // The handle: it shows the bar can be dragged, and it grows while a
                             // finger is on it. It sits on the end of the fill and is only drawn
@@ -1043,6 +1046,8 @@ Item {
                     height: 4
                     radius: 0
                     value: media.duration > 0 ? media.position / media.duration : 0
+                    running: media.playing
+                    rate: media.duration > 0 ? 1 / media.duration : 0
                 }
             }
         }

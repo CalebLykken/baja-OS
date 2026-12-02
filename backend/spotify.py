@@ -18,8 +18,16 @@ Soloist restores its saved sign-in once, at startup, and doesn't try again,
 so if the connection drops or moves (a dead zone, home Wi-Fi to the hotspot)
 it can sit signed out while the phone hangs on "Connecting to Baja". `main.py`
 passes the network's state to `set_network`, and a slow check restarts Soloist
-when it's stuck like that, never over playing music, and only on a Pi that
-has paired before: a restart mid-pairing would lose it.
+when it's stuck like that, and only on a Pi that has paired before: a restart
+mid-pairing would lose it.
+
+It also doesn't notice the Pi's address changing (driving out of home Wi-Fi
+onto the phone's hotspot): it plays on from what it already has, still
+"signed in", but its link to Spotify is tied to the old address, so a song
+picked on the phone never reaches it, the phone times out and plays it
+itself, and Baja drops out of the device list. So a new address restarts it
+even over playing music; the hub's resume (backend/hub.py) carries the
+session on once it's back. Any other restart waits for the music to stop.
 """
 
 import json
@@ -127,6 +135,7 @@ class SpotifyPlayer(QObject):
         self._online = None         # None until the network's first check
         self._address = ""
         self._moved_at = 0.0        # when the connection last came back or changed
+        self._readdressed_at = 0.0  # when the address last changed (strands Soloist)
         self._connected_at = 0.0    # when the socket to Soloist last opened
         self._paired = as_bool(settings.get(PAIRED_SETTING)) if settings else False
         self._next_revive = 0.0
@@ -357,6 +366,8 @@ class SpotifyPlayer(QObject):
         moved = bool(self._address and address and address != self._address)
         if came_back or moved:
             self._moved_at = time.monotonic()
+        if moved:
+            self._readdressed_at = self._moved_at
         self._address = address or self._address
         if online != self._online:
             self._online = online
@@ -364,15 +375,18 @@ class SpotifyPlayer(QObject):
 
     def _check_session(self):
         """Restart Soloist if it's signed out while online, or if the
-        connection has moved under it since it started."""
+        connection has moved under it since it started. Only a new address
+        restarts it over playing music (see the module's note)."""
         now = time.monotonic()
         up = now - self._connected_at
         moved = self._moved_at - self._connected_at > SETTLE_S
+        readdressed = self._readdressed_at - self._connected_at > SETTLE_S
         stuck = not self._logged_in and up > SETTLE_S
+        playing_here = self._status == "playing" and self._active
         if (not (self._connected and self._online and self._paired) or not (moved or stuck)
-                or (self._status == "playing" and self._active) or now < self._next_revive):
+                or (playing_here and not readdressed) or now < self._next_revive):
             return
-        self._moved_at = 0.0
+        self._moved_at = self._readdressed_at = 0.0
         self._next_revive = now + self._revive_gap
         self._revive_gap = min(REVIVE_MAX_S, self._revive_gap * 2)
         print("Spotify: restarting Soloist so it signs in on this connection", flush=True)

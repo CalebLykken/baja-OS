@@ -13,7 +13,7 @@ from unittest import mock
 try:
     from PyQt6.QtCore import QCoreApplication
     from backend import spotify
-    from backend.spotify import SETTLE_S, SpotifyPlayer
+    from backend.spotify import REVIVE_MAX_S, SETTLE_S, SpotifyPlayer
 except ImportError as e:
     raise unittest.SkipTest(f"PyQt6 isn't installed ({e})")
 
@@ -440,15 +440,48 @@ class StayingSignedInTest(Connected):
         self.now += SETTLE_S + 1
         self.assertEqual(self.check(), 0)
 
-    def test_it_never_restarts_over_playing_music(self):
+    def test_a_new_address_restarts_it_even_over_playing_music(self):
+        # Home Wi-Fi to the hotspot: Soloist plays on but can't hear the
+        # phone any more, so waiting for the music to stop would leave the
+        # phone timing out on every song picked.
+        self.signed_in(active=True)
+        self.send(type="playback_changed", status="playing")
+        self.sp.set_network(True, "192.168.1.5")
+        self.now += SETTLE_S + 1
+        self.sp.set_network(False, "")
+        self.sp.set_network(True, "172.20.10.2")
+        self.assertEqual(self.check(), 1)
+        self.assertEqual(self.check(), 1)      # once for one move
+
+    def test_coming_back_on_the_same_address_waits_for_the_music(self):
+        self.signed_in(active=True)
+        self.send(type="playback_changed", status="playing")
+        self.sp.set_network(True, "172.20.10.2")
+        self.now += SETTLE_S + 1
+        self.sp.set_network(False, "")
+        self.sp.set_network(True, "172.20.10.2")
+        self.assertEqual(self.check(), 0)
+        self.send(type="playback_changed", status="paused")
+        self.assertEqual(self.check(), 1)      # as soon as it can
+
+    def test_an_old_move_doesnt_count_after_a_restart(self):
         self.signed_in(active=True)
         self.send(type="playback_changed", status="playing")
         self.sp.set_network(True, "192.168.1.5")
         self.now += SETTLE_S + 1
         self.sp.set_network(True, "172.20.10.2")
+        self.assertEqual(self.check(), 1)
+        self.sp._connected_at = self.now        # Soloist back, signed in, playing again
+        self.now += REVIVE_MAX_S
+        self.assertEqual(self.check(), 1)
+
+    def test_a_new_address_before_soloist_settles_is_not_a_move(self):
+        self.signed_in(active=True)
+        self.send(type="playback_changed", status="playing")
+        self.sp.set_network(True, "192.168.1.5")
+        self.sp.set_network(True, "172.20.10.2")
+        self.now += SETTLE_S + 1
         self.assertEqual(self.check(), 0)
-        self.send(type="playback_changed", status="paused")
-        self.assertEqual(self.check(), 1)      # as soon as it can
 
 
 class StatusTextTest(Connected):

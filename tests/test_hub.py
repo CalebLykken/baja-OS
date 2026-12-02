@@ -77,6 +77,9 @@ class FakeSource(QObject):
     def addToQueue(self, uri):
         self.queued += 1
 
+    def skipTo(self, index):
+        self.skipped = getattr(self, "skipped", []) + [index]
+
     def start(self):
         pass
 
@@ -126,6 +129,16 @@ class SpotifyResumeTest(unittest.TestCase):
 
     def saved(self):
         return self.settings.values.get("spotifyResumeUri", "")
+
+    def test_tapping_spotify_up_next_skips_there_in_spotify(self):
+        hub = self.make()
+        self.spotify.play()
+        self.assertEqual(hub.source, "spotify")
+        hub.playIndex(2)
+        self.assertEqual(self.spotify.skipped, [2])
+        self.assertEqual(hub.source, "spotify")
+        self.assertTrue(self.spotify.playing)
+        self.assertFalse(self.local.playing)
 
     def test_it_carries_on_once_signed_in(self):
         self.make(spotifyResumeUri=self.URI)

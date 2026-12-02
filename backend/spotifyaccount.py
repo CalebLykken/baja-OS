@@ -38,7 +38,8 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QTimer, pyqtProperty, pyqtSignal, pyqtSlot
 
 from backend import retry, safe_emit
-from backend.spotifysearch import CREDENTIALS, TOKEN_MARGIN_S, TOKEN_URL, entry, read_credentials
+from backend.spotifysearch import (ART_WIDTH, CREDENTIALS, TILE_ART_WIDTH, TOKEN_MARGIN_S, TOKEN_URL,
+                                   entry, read_credentials)
 
 AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
 REDIRECT_URI = "https://caleblykken.github.io/baja-spotify-link/"      # deploy/spotify/callback/
@@ -68,12 +69,15 @@ def _post_form(fields):
 
 
 def _read_section(data, kind, key):
-    """Entries from one page of a library list; `key` unwraps saved items."""
+    """Entries from one page of a library list; `key` unwraps saved items.
+    Albums and playlists are grid tiles, so they get a cover big enough for
+    one; Liked Songs are rows, where the small one is enough."""
     items = data.get("items") if isinstance(data, dict) else None
     if not isinstance(items, list):
         items = []
     found = ((i.get(key) if key and isinstance(i, dict) else i) for i in items)
-    return [e for e in (entry(kind, item) for item in found) if e]
+    width = ART_WIDTH if kind == "track" else TILE_ART_WIDTH
+    return [e for e in (entry(kind, item, width) for item in found) if e]
 
 
 class SpotifyAccount(QObject):

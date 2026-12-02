@@ -241,8 +241,9 @@ class SpotifyPlayer(QObject):
             self._device = _get(ev, "device_name", want=str) or self._device
             self._set_active(ev.get("is_active"))
         elif kind == "queue_changed":
-            self._up_next = [{"title": _name(_get(e, "item")), "artist": _artists(_get(e, "item"))}
-                             for e in _get(ev, "upcoming", want=list)][:10]
+            self._up_next = [{"title": _name(_get(e, "item")), "artist": _artists(_get(e, "item")),
+                              "index": i}
+                             for i, e in enumerate(_get(ev, "upcoming", want=list)[:10])]
             self.queueChanged.emit()
         elif kind == "error":
             print(f"Spotify: {ev.get('message')}")
@@ -525,6 +526,20 @@ class SpotifyPlayer(QObject):
     @pyqtSlot()
     def previous(self):
         self._command("skip_prev")
+
+    @pyqtSlot(int)
+    def skipTo(self, index):
+        """Play the song `index` places down Up Next (0 is the next one).
+        Soloist can't jump into its queue, so this skips there one song at a
+        time; what comes after it (the queue, then the album or playlist)
+        carries on as before. The rows skipped over leave Up Next at once, so
+        a second tap before Spotify's own update counts from the new top."""
+        if not 0 <= index < len(self._up_next):
+            return
+        for _ in range(index + 1):
+            self._command("skip_next")
+        self._up_next = [dict(e, index=i) for i, e in enumerate(self._up_next[index + 1:])]
+        self.queueChanged.emit()
 
     @pyqtSlot(int)
     def seek(self, seconds):

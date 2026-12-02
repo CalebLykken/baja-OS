@@ -90,7 +90,8 @@ class SoloistEventsTest(unittest.TestCase):
     def test_null_in_the_queue(self):
         self.assertEqual(self.send(type="queue_changed", upcoming=[None, {"item": track()}]), "")
         self.assertEqual(self.read_all()["upNext"],
-                         [{"title": "", "artist": ""}, {"title": "Song", "artist": "Band"}])
+                         [{"title": "", "artist": "", "index": 0},
+                          {"title": "Song", "artist": "Band", "index": 1}])
 
     def test_null_everything(self):
         for kind in ("auth_state", "playback_state", "track_changed", "context_changed",
@@ -319,6 +320,55 @@ class PlayingFromTheDashboardTest(Connected):
         self.signed_in(active=True)
         self.sp.addToQueue("spotify:track:t")
         self.assertEqual(self.sent, [{"type": "command", "command": "add_to_queue", "uri": "spotify:track:t"}])
+
+
+class UpNextTest(Connected):
+    """Tapping a song in Spotify's Up Next."""
+
+    def queue(self, *names):
+        self.send(type="queue_changed",
+                  upcoming=[{"item": track(identity={"name": n})} for n in names])
+
+    def test_tapping_the_next_song_skips_once(self):
+        self.signed_in(active=True)
+        self.queue("A", "B", "C")
+        self.sp.skipTo(0)
+        self.assertEqual(self.commands(), ["skip_next"])
+
+    def test_tapping_further_down_skips_there(self):
+        self.signed_in(active=True)
+        self.queue("A", "B", "C", "D")
+        self.sp.skipTo(2)
+        self.assertEqual(self.commands(), ["skip_next"] * 3)
+
+    def test_the_skipped_songs_leave_up_next_at_once(self):
+        self.signed_in(active=True)
+        self.queue("A", "B", "C", "D")
+        heard = []
+        self.sp.queueChanged.connect(lambda: heard.append(1))
+        self.sp.skipTo(1)
+        self.assertEqual(self.sp.upNext, [{"title": "C", "artist": "Band", "index": 0},
+                                          {"title": "D", "artist": "Band", "index": 1}])
+        self.assertTrue(heard)
+
+    def test_a_second_quick_tap_counts_from_the_new_top(self):
+        self.signed_in(active=True)
+        self.queue("A", "B", "C", "D")
+        self.sp.skipTo(1)            # to C; D is now row 0
+        self.sp.skipTo(0)            # to D
+        self.assertEqual(self.commands(), ["skip_next"] * 3)
+
+    def test_a_row_that_isnt_there_does_nothing(self):
+        self.signed_in(active=True)
+        self.queue("A")
+        for index in (-1, 1, 5):
+            self.sp.skipTo(index)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(len(self.sp.upNext), 1)
+
+    def test_only_the_first_ten_show_and_each_knows_its_place(self):
+        self.queue(*"ABCDEFGHIJKL")
+        self.assertEqual([e["index"] for e in self.sp.upNext], list(range(10)))
 
 
 class ModesTest(Connected):

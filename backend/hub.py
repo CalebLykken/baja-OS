@@ -709,8 +709,8 @@ class MediaHub(QObject):
     @pyqtProperty("QVariantList", notify=upNextChanged)
     def upNext(self):
         """The songs that play next: the Pi's own in their true order (shuffle
-        included, each with its queue `index` to tap), Spotify's queue
-        (display only), nothing for a phone (it picks)."""
+        included), Spotify's queue, each with an `index` for playIndex();
+        nothing for a phone (it picks)."""
         if self._source == "local":
             return getattr(self._sources["local"], "upNext", [])
         return self._sources["spotify"].upNext if self._source == "spotify" else []
@@ -823,6 +823,11 @@ class MediaHub(QObject):
 
     @pyqtSlot(int)
     def playIndex(self, index):
+        """Play the Up Next row `index`: Spotify's while it's the source, else
+        the Pi's own queue."""
+        if self._source == "spotify":
+            self._sources["spotify"].skipTo(index)
+            return
         self._pause_others(keep="local")
         self._set_source("local")
         self._sources["local"].playIndex(index)

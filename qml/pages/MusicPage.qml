@@ -506,7 +506,7 @@ Item {
                         number: index + 1
                         title: modelData.title
                         subtitle: page.artistLine(modelData.artist, "")
-                        tappable: !queue.spotifyQueue
+                        tappable: !queue.phoneQueue
                         onHit: media.playIndex(modelData.index)
                     }
                     EmptyState {
